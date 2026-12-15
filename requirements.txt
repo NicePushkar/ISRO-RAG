@@ -1,0 +1,7 @@
+# Web Scrapping Dependencies
+Scrapy
+scrapy-playwright
+playwright
+trafilatura
+beautifulsoup4
+lxml

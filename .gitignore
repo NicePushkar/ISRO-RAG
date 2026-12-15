@@ -1,0 +1,40 @@
+
+# Python virtual environment
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Temporary files
+tempCodeRunner.*
+*.tmp
+*.log
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# IDE/editor files
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Scrapy output
+.scrapy/
+
+# Browser automation
+playwright/.cache/
+
+# Python build artifacts
+build/
+dist/
+*.egg-info/
+
+data
