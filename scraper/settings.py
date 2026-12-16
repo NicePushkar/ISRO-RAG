@@ -57,7 +57,7 @@ COOKIES_ENABLED = False
 # User agent
 USER_AGENT = (
     "ISRO-RAG-ResearchBot/1.0 "
-    "(academic research; contact: your-email@example.com)"
+    "(academic research)"
 )
 
 # Do not use Playwright for every page.

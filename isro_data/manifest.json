@@ -1,0 +1,31 @@
+{
+  "fetched_at_utc": "2026-12-16T11:49:29.584470+00:00",
+  "base_url": "https://isro.vercel.app/api",
+  "endpoints": [
+    {
+      "endpoint": "spacecrafts",
+      "status": "ok",
+      "rows": 112
+    },
+    {
+      "endpoint": "launchers",
+      "status": "ok",
+      "rows": 81
+    },
+    {
+      "endpoint": "customer_satellites",
+      "status": "ok",
+      "rows": 53
+    },
+    {
+      "endpoint": "centres",
+      "status": "ok",
+      "rows": 44
+    },
+    {
+      "endpoint": "spacecraft_missions",
+      "status": "failed",
+      "rows": 0
+    }
+  ]
+}

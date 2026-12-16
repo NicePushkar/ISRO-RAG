@@ -6,3 +6,9 @@ class WebsiteItem(scrapy.Item):
     html = scrapy.Field()
     markdown = scrapy.Field()
     metadata = scrapy.Field()
+
+
+class PDFItem(scrapy.Item):
+    url = scrapy.Field()
+    body = scrapy.Field()
+    metadata = scrapy.Field()
