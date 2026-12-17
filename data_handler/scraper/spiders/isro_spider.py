@@ -5,7 +5,7 @@ import trafilatura
 
 from bs4 import BeautifulSoup
 from urllib.parse import urlparse, urldefrag, urlunparse
-from scraper.items import WebsiteItem, PDFItem
+from data_handler.scraper.items import WebsiteItem, PDFItem
 
 
 class ISROSpider(scrapy.Spider):
