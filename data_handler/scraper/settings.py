@@ -1,3 +1,4 @@
+"""Configure crawl behavior, request limits, and Playwright browser handling."""
 
 BOT_NAME = "isro_rag_scraper"
 

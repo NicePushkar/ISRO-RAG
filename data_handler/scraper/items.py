@@ -1,3 +1,5 @@
+"""Define the Scrapy item fields for website pages and downloaded PDFs."""
+
 import scrapy
 
 

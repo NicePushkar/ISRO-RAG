@@ -8,3 +8,6 @@ lxml
 PyMuPDF
 pandas
 pyarrow
+markdown-it-py
+pillow
+imagehash

@@ -1,3 +1,5 @@
+"""Crawl selected space-sector websites and extract pages and PDF documents."""
+
 import scrapy
 import trafilatura
 

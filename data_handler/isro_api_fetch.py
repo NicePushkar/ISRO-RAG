@@ -1,7 +1,4 @@
-"""
-fetch_isro_data.py
-Fetches all data from the ISRO community API and stores it locally.
-"""
+"""Fetch ISRO community API datasets and store raw and cleaned local copies."""
 
 import json
 import time

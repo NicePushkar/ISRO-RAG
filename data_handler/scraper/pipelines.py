@@ -1,3 +1,5 @@
+"""Save crawled website and PDF data with metadata in the local data tree."""
+
 import json
 import hashlib
 
