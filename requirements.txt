@@ -1,13 +1,48 @@
-# Web Scrapping Dependencies
+# 1. WEB SCRAPING DEPENDENCIES
 Scrapy
 scrapy-playwright
 playwright
 trafilatura
 beautifulsoup4
 lxml
+
+# 2. PDF PROCESSING AND IMAGE MANAGEMENT
 PyMuPDF
+pdfplumber
+Pillow
+ImageHash
 pandas
 pyarrow
 markdown-it-py
-pillow
-imagehash
+
+# 3. DOCUMENT INGESTION AND PARSING
+unstructured
+python-pptx
+python-docx
+
+# 4. CORE API AND WEB FRAMEWORKS
+fastapi
+uvicorn[standard]
+python-dotenv
+requests
+numpy
+
+
+# 5. EMBEDDING MODELS AND INTEGRATIONS
+google-generativeai
+langchain-google-genai
+sentence-transformers
+
+
+# 6. VECTOR DATABASE AND RETRIEVAL
+qdrant-client
+
+
+# 7. OBSERVABILITY AND LOGGING
+logfire[fastapi,requests]
+loguru
+
+# 8. OCR AND IMAGE UNDERSTANDING
+# paddleocr
+# paddlepaddle
+# opencv-python
