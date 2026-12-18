@@ -46,3 +46,9 @@ loguru
 # paddleocr
 # paddlepaddle
 # opencv-python
+
+# 9. HUGGING FACE ECOSYSTEM
+huggingface-hub
+transformers
+tokenizers
+safetensors
