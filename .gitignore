@@ -36,5 +36,3 @@ playwright/.cache/
 build/
 dist/
 *.egg-info/
-
-data
