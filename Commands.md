@@ -1,0 +1,35 @@
+# Start local ISRO RAG services
+
+Run these commands from the project root (`D:\Pushkar\ISRO_RAG`) with Docker Desktop running.
+
+## 1. Start the existing Qdrant container
+
+This starts the existing container so its current vectors, chunks, and metadata remain available. It does not create a new database.
+
+```powershell
+$qdrantContainer = docker ps -aq --filter "ancestor=qdrant/qdrant" | Select-Object -First 1
+if (-not $qdrantContainer) { throw "No existing container using the qdrant/qdrant image was found." }
+docker start $qdrantContainer
+```
+
+## 2. Start Langfuse
+
+```powershell
+docker compose --env-file .env -f infra/langfuse/docker-compose.yml up -d
+```
+
+## 3. Start LiteLLM
+
+```powershell
+docker compose --env-file .env -f infra/docker-compose.yml up -d
+```
+
+## Check status
+
+```powershell
+docker ps
+docker compose --env-file .env -f infra/langfuse/docker-compose.yml ps
+docker compose --env-file .env -f infra/docker-compose.yml ps
+```
+
+Qdrant is configured through `QDRANT_URL` and `QDRANT_API_KEY` in `.env`. Open Langfuse at <http://localhost:3000> and LiteLLM at <http://localhost:4000>.

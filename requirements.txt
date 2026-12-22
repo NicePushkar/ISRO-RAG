@@ -1,64 +1,100 @@
-# 1. WEB SCRAPING DEPENDENCIES
+
+# 1. WEB SCRAPING AND DATA COLLECTION
 Scrapy
 scrapy-playwright
 playwright
 trafilatura
 beautifulsoup4
 lxml
+requests
 
-# 2. PDF PROCESSING AND IMAGE MANAGEMENT
+
+# 2. DOCUMENT PARSING AND INGESTION
+# PDF parsing, layout detection, tables, and structured extraction
 PyMuPDF
 pdfplumber
-docling 
+docling
+
+# Office document parsing
+python-docx
+python-pptx
+
+# General-purpose document ingestion
+unstructured
+
+# Markdown parsing
+markdown-it-py
+
+
+# 3. IMAGE PROCESSING AND DATA MANAGEMENT
 Pillow
 ImageHash
 pandas
 pyarrow
-markdown-it-py
-
-# 3. DOCUMENT INGESTION AND PARSING
-unstructured
-python-pptx
-python-docx
-
-# 4. CORE API AND WEB FRAMEWORKS
-fastapi
-uvicorn[standard]
-python-dotenv
-requests
 numpy
 
 
-# 5. EMBEDDING MODELS AND INTEGRATIONS
-google-generativeai
-langchain-google-genai
-sentence-transformers
-
-
-# 6. VECTOR DATABASE AND RETRIEVAL
-qdrant-client
-
-
-# 7. OBSERVABILITY AND LOGGING
-logfire[fastapi,requests]
-loguru
-
-# 8. OCR AND IMAGE UNDERSTANDING
+# 4. OCR AND IMAGE UNDERSTANDING (OPTIONAL)
+# Uncomment when implementing scanned-document OCR
 # paddleocr
 # paddlepaddle
 # opencv-python
 
-# 9. HUGGING FACE ECOSYSTEM
-huggingface-hub
+
+# 5. CHUNKING AND TEXT PROCESSING
+# Structure-aware hierarchical and recursive chunking
+chonkie
+
+
+# 6. EMBEDDING MODELS AND HUGGING FACE ECOSYSTEM
+# Google Gemini embedding integration
+google-generativeai
+langchain-google-genai
+
+# Local embedding models and model utilities
+sentence-transformers
 transformers
 tokenizers
 safetensors
-chonkie # For Structure Aware Hierarchical Recursive Chunking  
+huggingface-hub
 
-# OFr cuda support in the sentence transformers and docling
+
+# 7. VECTOR DATABASE AND RETRIEVAL
+qdrant-client
+
+# Lightweight cross-encoder reranking
+flashrank
+
+
+# 8. LLM INTEGRATION AND AGENT ORCHESTRATION
+# LangChain framework and LangGraph workflows
+langchain
+langgraph
+
+# OpenAI-compatible client for the local LiteLLM proxy
+langchain-openai
+
+# LLM observability, tracing, and prompt management
+langfuse
+
+
+# 9. API AND APPLICATION FRAMEWORK
+fastapi
+uvicorn[standard]
+python-dotenv
+
+
+# 10. OBSERVABILITY AND LOGGING
+# Application tracing and instrumentation
+logfire[fastapi,requests]
+
+# Structured application logging
+loguru
+
+
+# 11. PYTORCH AND CUDA SUPPORT
+# CUDA 12.6 wheels for GPU acceleration
 --extra-index-url https://download.pytorch.org/whl/cu126
+
 torch==2.14.0+cu126
 torchvision==0.29.0+cu126
-
-# reranking service
-flashrank 

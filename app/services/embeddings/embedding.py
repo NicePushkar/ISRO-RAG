@@ -48,3 +48,8 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
             show_progress_bar=False,
         )
     return embeddings.tolist()
+
+
+def embed_query(query: str) -> list[float]:
+    """Embed one search query with BGE's recommended retrieval instruction."""
+    return embed_texts([f"Represent this sentence for searching relevant passages: {query}"])[0]

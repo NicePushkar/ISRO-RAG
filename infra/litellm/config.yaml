@@ -1,0 +1,17 @@
+model_list:
+  - model_name: isro-rag
+    litellm_params:
+      model: groq/openai/gpt-oss-120b
+      api_key: os.environ/GROQ_API_KEY
+  - model_name: isro-rag-fallback
+    litellm_params:
+      model: groq/openai/gpt-oss-20b
+      api_key: os.environ/GROQ_API_KEY
+
+router_settings:
+  num_retries: 2
+  fallbacks:
+    - isro-rag: [isro-rag-fallback]
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
