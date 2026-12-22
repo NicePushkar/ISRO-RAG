@@ -1,11 +1,12 @@
 from app.agents.state import AgentState
 from app.gateway import get_langchain_llm
+from langchain_core.runnables import RunnableConfig
 import logfire
 
 llm = get_langchain_llm()
 
 
-def planner_node(state: AgentState):
+def planner_node(state: AgentState, config: RunnableConfig):
     """
     The Planner determines if a search is needed based on the ENTIRE conversation.
     """
@@ -36,7 +37,7 @@ def planner_node(state: AgentState):
     # alternate second prompt for more technical queries:  If it is a question about ISRO missions, Indian Space Policy, or government financial and procurement rules that requires information from the PDFs, output a refined search query.
 
     with logfire.span("Planner Decision"):
-        decision = llm.invoke(prompt).content.strip()
+        decision = llm.invoke(prompt, config=config).content.strip()
         logfire.info(f"Intent identified: {decision}")
 
     if decision == "CONVERSATIONAL":

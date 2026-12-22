@@ -22,6 +22,8 @@ class Settings:
     # --- LOCAL OBSERVABILITY ---
     LANGFUSE_PUBLIC_KEY = os.getenv("LANGFUSE_PUBLIC_KEY")
     LANGFUSE_SECRET_KEY = os.getenv("LANGFUSE_SECRET_KEY")
-    LANGFUSE_HOST = os.getenv("LANGFUSE_HOST", "http://localhost:3000")
+    LANGFUSE_BASE_URL = os.getenv(
+        "LANGFUSE_BASE_URL", os.getenv("LANGFUSE_HOST", "http://localhost:3000")
+    )
 
 settings = Settings()

@@ -33,3 +33,13 @@ docker compose --env-file .env -f infra/docker-compose.yml ps
 ```
 
 Qdrant is configured through `QDRANT_URL` and `QDRANT_API_KEY` in `.env`. Open Langfuse at <http://localhost:3000> and LiteLLM at <http://localhost:4000>.
+
+## Run one traced RAG question
+
+Set the full Langfuse project secret and public keys in `.env`, then run:
+
+```powershell
+python -c "from app.agents.runner import run_question; r=run_question('According to the ISRO documents, what were Chandrayaan-3 mission objectives and what did its lander and rover instruments measure?'); print('Plan:',r['plan']); print('Retrieved chunks:',len(r.get('documents',[]))); print(r['final_answer'])"
+```
+
+The Langfuse trace includes the graph steps and nested planner/responder model calls. The command flushes trace events before it exits.

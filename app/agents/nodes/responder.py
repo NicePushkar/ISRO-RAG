@@ -1,12 +1,13 @@
 import logfire
 from app.agents.state import AgentState
 from app.gateway import get_langchain_llm
+from langchain_core.runnables import RunnableConfig
 
 
 llm = get_langchain_llm()
 
 
-def generate_node(state: AgentState):
+def generate_node(state: AgentState, config: RunnableConfig):
     """
     Synthesizes a response using both Documentation Context AND Conversation History.
     Uses the shared LangChain client configured for the local LiteLLM proxy.
@@ -60,7 +61,7 @@ def generate_node(state: AgentState):
 
     with logfire.span("✍️ LLM Synthesis"):
         try:
-            content = llm.invoke(prompt, temperature=0.1).content
+            content = llm.invoke(prompt, temperature=0.1, config=config).content
             logfire.info("Response synthesised via LiteLLM.")
 
             return {
