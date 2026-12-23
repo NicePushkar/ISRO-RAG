@@ -86,14 +86,14 @@ The graph is compiled with `MemorySaver`. A `thread_id` is supplied by `run_ques
 
 ```mermaid
 flowchart TD
-    CLI[python -m app.ingestion.processor path [source_type] [--wipe]] --> DIR[run_universal_ingestion]
+    CLI["python -m app.ingestion.processor path [source_type] [--wipe]"] --> DIR[run_universal_ingestion]
     DIR --> FILE[process_directory / process_file]
     FILE --> PARSE[Parser selected by file extension]
     PARSE --> CHUNK[chunk_text]
     CHUNK --> EMBED[embed_texts]
     EMBED --> COL{enterprise_rag collection exists?}
     COL -->|No| CREATE[Create collection with model-reported dimension and cosine distance]
-    COL -->|Yes| UPSERT[Upsert points]
+    COL -->|Yes| UPSERT[Upsert each chunk vector with text and source metadata payload]
     CREATE --> UPSERT
 ```
 
@@ -201,7 +201,7 @@ The optional `wipe=True` path deletes the `enterprise_rag` collection before rec
 
 `search_enterprise_knowledge()` embeds a query and calls Qdrant `query_points()` with `with_payload=True`. It applies no payload filter, keyword search, sparse search, hybrid fusion, or score threshold. The function's default `limit` is 8, but `retrieve_node()` explicitly requests 15.
 
-The Qdrant service returns a list of dictionaries with `content`, `source`, and `score`. The retriever passes only `content` strings to FlashRank and then converts the top five reranked strings to `CONTENT: ...` strings. Source and scores are discarded before response generation; the agent state stores `documents: List[str]`.
+The Qdrant service returns a list of dictionaries with `content`, `source`, and `score`. The retriever passes only `content` strings to FlashRank and then converts the top five reranked strings to `CONTENT: ...` strings for response generation. The raw Qdrant result dictionaries are also returned in `retrieval_candidates` for CLI diagnostics; source and Qdrant scores are not included in the responder's selected-document strings. The agent state stores `documents: List[str]` and `retrieval_candidates: List[dict]`.
 
 `rerank_documents()` calls `flashrank.Ranker()` without an explicit model name and retains up to five results. The source comment names `ms-marco-MiniLM-L-6-v2`, while another comment calls the model TinyBERT; the constructor itself does not specify the model. Therefore the exact runtime reranker model is **NOT FOUND** in explicit application configuration. Reranker scores are logged for the top candidate but are not returned or used to gate generation. On reranking exceptions, it returns the first `top_n` input documents.
 
@@ -234,7 +234,7 @@ Nodes:
 
 Edges: planner → responder for exact `CONVERSATIONAL`; otherwise planner → retriever → responder → end. No tools, external tool-calling loop, or separate retrieval/answer validation node is registered.
 
-`AgentState.messages` uses `Annotated[List[dict], operator.add]`; other fields are strings or lists as declared. `MemorySaver` is process memory. There is no external checkpointer, cache implementation, or answer-cache key lookup in the inspected code.
+`AgentState.messages` uses `Annotated[List[dict], operator.add]`; other fields are strings or lists as declared. `retrieval_candidates` retains raw Qdrant results for inspection by the runner. `MemorySaver` is process memory. There is no external checkpointer, cache implementation, or answer-cache key lookup in the inspected code.
 
 ## 11. Guardrails and evaluation
 
@@ -328,7 +328,7 @@ The processor creates a collection only when it does not exist, then walks immed
 
 ### Ask a question
 
-`run_question(question, thread_id="local-rag-test")` checks Langfuse key presence, initializes Langfuse, and invokes `rag_agent` with an initial state and callback config. The planner always runs first. It returns either `CONVERSATIONAL` or a search query; only the former skips retrieval. The retriever embeds the planner output, searches 15 Qdrant points, reranks candidate text, and keeps up to five. The responder builds a prompt and invokes the LiteLLM-backed client. The runner flushes Langfuse before returning the graph state.
+`run_question(question, thread_id="local-rag-test")` checks Langfuse key presence, initializes Langfuse, and invokes `rag_agent` with an initial state and callback config. The planner always runs first. It returns either `CONVERSATIONAL` or a search query; only the former skips retrieval. The retriever embeds the planner output, searches 15 Qdrant points, reranks candidate text, and keeps up to five. Raw Qdrant candidates, selected chunks, plan, and final answer are all present in the returned graph state. The responder builds a prompt and invokes the LiteLLM-backed client. The runner flushes Langfuse before returning the graph state.
 
 `Commands.md` contains the current PowerShell invocation for a sample traced question. It does not currently document an ingestion command.
 

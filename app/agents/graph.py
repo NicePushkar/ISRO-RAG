@@ -20,7 +20,7 @@ def route_planner(state: AgentState):
     """
     Routes the workflow based on the planner's decision.
     """
-    if state["current_query"] == "CONVERSATIONAL":
+    if state["route"] in {"conversational", "out_of_scope", "undecided"}:
         return "responder"
     return "retriever"
 

@@ -24,8 +24,10 @@ def run_question(question: str, thread_id: str = "local-rag-test"):
         return rag_agent.invoke(
             {
                 "messages": [{"role": "user", "content": question}],
+                "route": "",
                 "current_query": "",
                 "documents": [],
+                "retrieval_candidates": [],
                 "plan": [],
                 "status": "",
                 "final_answer": "",

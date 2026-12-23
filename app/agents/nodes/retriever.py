@@ -25,6 +25,7 @@ def retrieve_node(state: AgentState):
         formatted_docs = [f"CONTENT: {doc}" for doc in reranked_contents]
 
     return {
+        "retrieval_candidates": raw_results,
         "documents": formatted_docs,
         "status": f"Found technical context.",
         "plan": state["plan"] + ["Context Retrieved"],

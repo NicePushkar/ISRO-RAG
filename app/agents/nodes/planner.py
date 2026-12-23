@@ -1,9 +1,33 @@
+import json
+
 from app.agents.state import AgentState
 from app.gateway import get_langchain_llm
 from langchain_core.runnables import RunnableConfig
 import logfire
 
 llm = get_langchain_llm()
+_ROUTES = {"conversational", "retrieval", "out_of_scope"}
+
+
+def _parse_decision(content: str) -> tuple[str, str]:
+    try:
+        result = json.loads(content)
+    except (TypeError, json.JSONDecodeError):
+        return "undecided", ""
+
+    if (
+        not isinstance(result, dict)
+        or set(result) != {"route", "query"}
+        or not isinstance(result["route"], str)
+        or result["route"] not in _ROUTES
+        or not isinstance(result["query"], str)
+    ):
+        return "undecided", ""
+
+    route, query = result["route"], result["query"].strip()
+    if (route == "retrieval") != bool(query):
+        return "undecided", ""
+    return route, query
 
 
 def planner_node(state: AgentState, config: RunnableConfig):
@@ -28,27 +52,60 @@ def planner_node(state: AgentState, config: RunnableConfig):
     LATEST MESSAGE:
     "{user_message}"
     
-    Task:
-    1. If the latest message is a greeting (hi, hello) or a question that can be answered using ONLY the conversation history above (e.g., "what is my name"), respond with 'CONVERSATIONAL'.
-    2. If the latest message needs information from the document collection, output a refined, standalone search query. The collection covers ISRO and Department of Space annual reports (missions, satellites, launch vehicles, and space applications), Indian Space Policy 2023 (roles of ISRO, IN-SPACe, NSIL, and the Department of Space), and Government of India financial and procurement rules (General Financial Rules 2017 and the Manual for Procurement of Goods). Use the conversation to resolve references and include relevant mission names, years, or rule numbers when known.
-    
-    Output ONLY 'CONVERSATIONAL' or the search query.
+    Choose one route:
+    - conversational: greetings or follow-ups answerable from the conversation history alone.
+    - retrieval: questions about ISRO and Department of Space annual reports (missions, satellites, launch vehicles, space applications), Indian Space Policy 2023 (ISRO, IN-SPACe, NSIL, Department of Space), or Government of India financial/procurement rules (GFR 2017 and Manual for Procurement of Goods). Do not mark these out of scope just because the exact answer may be absent. Resolve follow-up references and preserve names, years, and rule numbers in the standalone search query.
+    - out_of_scope: requests unrelated to both the conversation and those collection topics.
+
+    Examples:
+    History: assistant explained Chandrayaan-3. Latest: "What about its launch date?" -> retrieval, query "Chandrayaan-3 launch date".
+    History: assistant just explained a procurement rule. Latest: "Can you explain that more simply?" -> conversational.
+    Latest: "Who won the cricket match?" -> out_of_scope.
+
+    Return only a JSON object with exactly these string fields: route and query.
+    For conversational or out_of_scope, query must be empty. For retrieval, query must be non-empty.
+    Example: {{"route":"retrieval","query":"GFR 2017 procurement rule 149"}}
     """
-    # alternate second prompt for more technical queries:  If it is a question about ISRO missions, Indian Space Policy, or government financial and procurement rules that requires information from the PDFs, output a refined search query.
-
     with logfire.span("Planner Decision"):
-        decision = llm.invoke(prompt, config=config).content.strip()
-        logfire.info(f"Intent identified: {decision}")
+        result = llm.invoke(prompt, config=config).content
+        route, query = _parse_decision(result)
+        logfire.info(f"Planner route: {route}")
 
-    if decision == "CONVERSATIONAL":
+    if route == "conversational":
         return {
-            "current_query": "CONVERSATIONAL",
+            "route": route,
+            "current_query": "",
+            "documents": [],
+            "retrieval_candidates": [],
             "status": "Handling conversationally (using memory)...",
             "plan": ["Intent: Conversational/Memory", "Retrieval: Skipped"],
         }
 
+    if route == "out_of_scope":
+        return {
+            "route": route,
+            "current_query": "",
+            "documents": [],
+            "retrieval_candidates": [],
+            "status": "Request is outside the supported topics.",
+            "plan": ["Intent: Out of scope", "Retrieval: Skipped"],
+        }
+
+    if route == "undecided":
+        return {
+            "route": route,
+            "current_query": "",
+            "documents": [],
+            "retrieval_candidates": [],
+            "status": "Could not determine how to handle the request.",
+            "plan": ["Intent: Unclear", "Retrieval: Skipped"],
+        }
+
     return {
-        "current_query": decision,
-        "status": f"Technical research needed. Searching for: {decision}",
-        "plan": ["Intent: Technical", f"Search Term: {decision}"],
+        "route": route,
+        "current_query": query,
+        "documents": [],
+        "retrieval_candidates": [],
+        "status": f"Technical research needed. Searching for: {query}",
+        "plan": ["Intent: Technical", f"Search Term: {query}"],
     }

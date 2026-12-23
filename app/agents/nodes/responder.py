@@ -12,7 +12,28 @@ def generate_node(state: AgentState, config: RunnableConfig):
     Synthesizes a response using both Documentation Context AND Conversation History.
     Uses the shared LangChain client configured for the local LiteLLM proxy.
     """
-    query = state["current_query"]
+    route = state["route"]
+
+    if route == "out_of_scope":
+        content = (
+            "I can help with ISRO and Department of Space reports, Indian Space "
+            "Policy 2023, and Government of India financial and procurement rules."
+        )
+        return {
+            "final_answer": content,
+            "status": "Request declined as out of scope.",
+            "plan": state["plan"],
+            "messages": [{"role": "assistant", "content": content}],
+        }
+
+    if route == "undecided":
+        content = "I couldn't determine how to handle that request. Please rephrase it."
+        return {
+            "final_answer": content,
+            "status": "Planner result was invalid; retrieval skipped.",
+            "plan": state["plan"],
+            "messages": [{"role": "assistant", "content": content}],
+        }
 
     history_str = ""
     for msg in state["messages"][:-1]:
@@ -21,7 +42,7 @@ def generate_node(state: AgentState, config: RunnableConfig):
 
     user_msg = state["messages"][-1]["content"] if state["messages"] else ""
 
-    if query == "CONVERSATIONAL":
+    if route == "conversational":
         logfire.info("Generating conversational response using memory.")
         prompt = f"""
         You are a friendly and helpful Enterprise AI Assistant.
