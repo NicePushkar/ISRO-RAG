@@ -29,13 +29,18 @@ def search_enterprise_knowledge(query: str, limit: int = 8):
 
         results = []
         for res in response.points:
+            payload = res.payload or {}
             results.append({
-                "content": res.payload.get("text", ""),
-                "source": res.payload.get("source", "Unknown"),
-                "score": res.score
+                "point_id": str(res.id),
+                "content": payload.get("text", ""),
+                "source": payload.get("source"),
+                "source_type": payload.get("source_type"),
+                "document_id": payload.get("document_id"),
+                "chunk_index": payload.get("chunk_index"),
+                "score": res.score,
             })
         
         return results
     except Exception as e:
         logfire.error(f"Qdrant Search Failed: {e}")
-        return []
+        raise

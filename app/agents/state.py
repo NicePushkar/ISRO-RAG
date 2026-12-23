@@ -10,6 +10,8 @@ class AgentState(TypedDict):
     current_query: str  # standalone retrieval query, empty for other routes
     documents: List[str]  # fetched documents
     retrieval_candidates: List[dict]  # Qdrant results before reranking
+    selected_chunks: List[dict]  # reranked candidates retained for the answer
+    generation_metadata: dict  # timing and provider-returned usage metadata
     plan: List[str]  # execution plan
     status: str  # agent status
     final_answer: str  # final answer

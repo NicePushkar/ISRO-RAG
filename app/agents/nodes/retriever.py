@@ -23,9 +23,17 @@ def retrieve_node(state: AgentState):
             logfire.info("Reranking complete. Kept top 5 most relevant chunks.")
 
         formatted_docs = [f"CONTENT: {doc}" for doc in reranked_contents]
+        selected_chunks = []
+        remaining = list(raw_results)
+        for content in reranked_contents:
+            match = next((item for item in remaining if item["content"] == content), None)
+            if match is not None:
+                selected_chunks.append(match)
+                remaining.remove(match)
 
     return {
         "retrieval_candidates": raw_results,
+        "selected_chunks": selected_chunks,
         "documents": formatted_docs,
         "status": f"Found technical context.",
         "plan": state["plan"] + ["Context Retrieved"],

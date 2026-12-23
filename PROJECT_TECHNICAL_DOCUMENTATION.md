@@ -36,6 +36,8 @@ There is no README or formal project objective in the repository. From the imple
 - Qdrant collection creation/upsert and dense vector search.
 - FlashRank reranking.
 - A LangGraph planner → optional retriever → responder graph.
+- A FastAPI application exposing `/`, `/graph`, and `/query`.
+- A static HTML/CSS/JavaScript Q&A frontend in `frontend/`, configured to call the FastAPI `/query` endpoint.
 - A LangChain `ChatOpenAI` client pointed at a local LiteLLM OpenAI-compatible endpoint. LiteLLM is configured to call Groq model endpoints.
 - Logfire calls in ingestion and agent/retrieval code, plus a Langfuse callback in the CLI runner.
 
@@ -51,15 +53,17 @@ The application is not entirely local: the LiteLLM config routes generation to G
 | `app/services/embeddings/embedding.py` | Local model loading and document/query embedding functions. |
 | `app/services/retrieval/qdrant_service.py` | Query embedding and Qdrant dense search. |
 | `app/services/retrieval/reranking_service.py` | FlashRank reranker. |
-| `app/agents/graph.py` | LangGraph state graph, conditional routing, in-memory checkpointer. |
+| `app/agents/graph.py` | LangGraph state graph, four-way planner routing, in-memory checkpointer; its topology backs `/graph`. |
 | `app/agents/runner.py` | `run_question()` command-line-oriented graph invocation with Langfuse and Logfire setup. |
+| `app/main.py` | FastAPI app; `/query` invokes the graph and `/graph` renders its topology. |
+| `frontend/` | Static Q&A interface; `js/config.js` sets the API base URL and `js/script.js` calls `/query`, renders answers, and displays returned execution and retrieval details. |
 | `app/gateway/client.py` | LangChain OpenAI-compatible client for LiteLLM. |
 | `infra/docker-compose.yml` | LiteLLM service definition. |
 | `infra/litellm/config.yaml` | LiteLLM model aliases, Groq routes, retry and fallback settings. |
 | `infra/langfuse/docker-compose.yml` | Langfuse and its configured dependencies. |
 | `Commands.md` | PowerShell commands for starting existing Qdrant and the LiteLLM/Langfuse Compose projects, plus a sample question command. |
 
-`run_question()` and the `if __name__ == "__main__"` block in `processor.py` are the two Python execution entry points found. No FastAPI application or web request handler was found. No test files were found in the inspected repository file list.
+`run_question()`, the FastAPI app in `app/main.py`, and the `if __name__ == "__main__"` block in `processor.py` are application entry points. No automated test files were found in the inspected repository file list.
 
 The root `Notes` file contains ideas and references to Portkey, LangSmith, guardrails, parent-child retrieval, and other future or historical items. Those notes do not match the current code in several places and are not implementation evidence.
 
@@ -69,18 +73,23 @@ The root `Notes` file contains ideas and references to Portkey, LangSmith, guard
 
 ```mermaid
 flowchart TD
-    Q[Question passed to run_question] --> P[planner_node]
-    P -->|CONVERSATIONAL| R[generate_node]
-    P -->|Any other planner output| V[retrieve_node]
+    Q[POST /query or run_question] --> P[planner_node: validated route and query]
+    P -->|retrieval| V[retrieve_node]
+    P -->|conversational| C[conversation_response]
+    P -->|out_of_scope| O[out_of_scope_response]
+    P -->|invalid result| U[planner_fallback]
     V --> E[embed_query]
-    E --> D[Qdrant dense query_points: limit 15 from caller]
+    E --> D[Qdrant dense query_points: limit 15]
     D --> F[FlashRank rerank: retain up to 5]
-    F --> R
-    R --> L[ChatOpenAI client at LiteLLM]
+    F --> R[responder: answer from retrieved context]
+    R --> L[ChatOpenAI via LiteLLM]
+    C --> L
     L --> A[final_answer and assistant message]
+    O --> A[fixed out-of-scope reply]
+    U --> A[fixed rephrase reply]
 ```
 
-The graph is compiled with `MemorySaver`. A `thread_id` is supplied by `run_question()`; its default is `local-rag-test`. This is in-memory graph state, not a persistent answer cache or a database-backed conversation store.
+The graph is compiled with `MemorySaver`. It stores messages in process memory, keyed by `thread_id`; it is not a persistent database-backed conversation store. `run_question()` defaults to `local-rag-test`. FastAPI `/query` defaults to `default_user`, so requests with no ID share that thread until the server restarts. The API response includes the active thread ID. Restarting the process clears these conversations.
 
 ### Verified ingestion path
 
@@ -193,9 +202,9 @@ The optional `wipe=True` path deletes the `enterprise_rag` collection before rec
 
 ### Planner and routing
 
-`planner_node()` sends conversation history and the latest message to the LLM. It asks for exactly `CONVERSATIONAL` for greetings/history-answerable questions or a rewritten search query for questions requiring collection information. It does not define an `OUT_OF_SCOPE` result. Consequently, any other output, including unrelated requests, routes to retrieval.
+`planner_node()` sends conversation history and the latest message to the LLM. It requests a JSON object with `route` and `query`, where route is `conversational`, `retrieval`, or `out_of_scope`. Retrieval queries must be nonempty; other routes require an empty query. The prompt includes examples for contextual follow-ups, conversation summaries, and unrelated questions.
 
-`route_planner()` routes only exact `CONVERSATIONAL` output directly to the responder. Every other string routes to `retrieve_node()`.
+`_parse_decision()` validates the JSON shape, field types, route, and query/route combination. Invalid output becomes `undecided`, which skips retrieval and returns a fixed request-to-rephrase message. The LLM classification itself remains probabilistic; schema validation does not verify that the chosen route is correct. `route_planner()` sends retrieval to `retrieve_node()` and sends the other three routes to their response paths.
 
 ### Dense retrieval and reranking
 
@@ -228,17 +237,17 @@ LangChain is used for `ChatOpenAI` and `RunnableConfig`. LangGraph is used for a
 
 Nodes:
 
-1. `planner`: query rewrite or conversational marker.
+1. `planner`: validated route (`conversational`, `retrieval`, or `out_of_scope`) and optional search query.
 2. `retriever`: dense Qdrant retrieval and FlashRank reranking.
-3. `responder`: LLM answer generation.
+3. `responder`: LLM answer generation, fixed out-of-scope decline, or fixed invalid-planner fallback. The graph registers this same responder function under route-specific node names so `/graph` displays each branch.
 
-Edges: planner → responder for exact `CONVERSATIONAL`; otherwise planner → retriever → responder → end. No tools, external tool-calling loop, or separate retrieval/answer validation node is registered.
+Edges: planner → retriever → responder for retrieval; planner → conversation response, out-of-scope response, or planner fallback for the other routes. Each route-specific response node then ends. No tools, external tool-calling loop, retrieval relevance gate, or answer validation node is registered.
 
-`AgentState.messages` uses `Annotated[List[dict], operator.add]`; other fields are strings or lists as declared. `retrieval_candidates` retains raw Qdrant results for inspection by the runner. `MemorySaver` is process memory. There is no external checkpointer, cache implementation, or answer-cache key lookup in the inspected code.
+`AgentState.messages` uses `Annotated[List[dict], operator.add]`, so new user and assistant messages append to the saved thread history. Other fields are strings or lists as declared. `retrieval_candidates` retains raw Qdrant results. `MemorySaver` is process memory; there is no external checkpointer, cache implementation, or answer-cache key lookup.
 
 ## 11. Guardrails and evaluation
 
-**NOT IMPLEMENTED in the current project:** explicit out-of-scope classification, query validation, retrieval score threshold, prompt-injection detection, PII filtering, source citation enforcement, groundedness checking, output schema validation, or refusal policy. The planner prompt and responder prompt contain instructions, but there is no separate guardrail implementation.
+The planner implements topic routing and validates its JSON result. Out-of-scope requests receive a fixed decline, and malformed planner results receive a fixed rephrase response. These checks do not constitute general safety guardrails. No separate input-size policy, prompt-injection detector, PII filter, retrieval relevance threshold, source citation enforcement, groundedness check, or general output validation is implemented. The NeMo guardrail import, startup hook, and request gate were removed from `app/main.py`.
 
 No evaluation dataset, retrieval metric computation, answer grading, or evaluation command was found. The top FlashRank score is logged but not calibrated or used to decide whether to answer.
 
@@ -250,12 +259,13 @@ Logfire is explicitly configured in two paths:
 
 - `app/ingestion/processor.py` calls `logfire.configure(service_name="enterprise-ingestion-service", send_to_logfire=True)` and `logfire.instrument_requests()` at module import.
 - `app/agents/runner.py` calls `logfire.configure(service_name="enterprise-rag-agent", send_to_logfire=True)` at module import.
+- `app/main.py` loads `.env` and configures Logfire with `LOGFIRE_TOKEN` before importing the graph.
 
 Logfire spans/log calls also appear in PDF/HTML/text/Office loaders, chunking, embeddings, planner, retriever, reranker, Qdrant error handling, and responder. These calls include filenames, query strings, intent decisions, counts, durations, and errors in source code. Exact exported fields and retention depend on runtime Logfire configuration and were not independently inspected. No Logfire persistence backend is configured in the repository.
 
 ### Langfuse
 
-`run_question()` in `app/agents/runner.py` requires `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`, constructs a Langfuse client using `LANGFUSE_BASE_URL`, passes `CallbackHandler()` in the LangGraph invoke callback config, sets `run_name="isro-rag-question"`, and calls `get_client().flush()` in `finally`.
+`run_question()` in `app/agents/runner.py` requires `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`, constructs a Langfuse client using `LANGFUSE_BASE_URL`, passes `CallbackHandler()` in the LangGraph invoke callback config, sets `run_name="isro-rag-question"`, and calls `get_client().flush()` in `finally`. The FastAPI `/query` path does not attach a Langfuse callback.
 
 Planner and responder pass the runnable config to their `.invoke()` calls, allowing LangChain callbacks to propagate to those model calls. Langfuse is set up in the question runner; ingestion does not initialize a Langfuse callback. The local Langfuse Compose project configures Postgres, ClickHouse, MinIO, and Redis. The repository establishes a configured self-hosted stack but does not, by itself, prove containers are currently running.
 
@@ -328,7 +338,11 @@ The processor creates a collection only when it does not exist, then walks immed
 
 ### Ask a question
 
-`run_question(question, thread_id="local-rag-test")` checks Langfuse key presence, initializes Langfuse, and invokes `rag_agent` with an initial state and callback config. The planner always runs first. It returns either `CONVERSATIONAL` or a search query; only the former skips retrieval. The retriever embeds the planner output, searches 15 Qdrant points, reranks candidate text, and keeps up to five. Raw Qdrant candidates, selected chunks, plan, and final answer are all present in the returned graph state. The responder builds a prompt and invokes the LiteLLM-backed client. The runner flushes Langfuse before returning the graph state.
+`run_question(question, thread_id="local-rag-test")` checks Langfuse key presence, initializes Langfuse, and invokes `rag_agent` with an initial state and callback config. The planner returns one of three validated routes plus a search query for retrieval. Conversational, out-of-scope, and invalid-result routes skip Qdrant; retrieval embeds the rewritten query, searches 15 Qdrant points, reranks candidate text, and keeps up to five. The responder generates a model answer for conversational or retrieval requests and returns fixed messages for out-of-scope or invalid planner results. The runner flushes Langfuse before returning the graph state.
+
+`POST /query` in `app/main.py` streams graph node updates and returns the question, active `thread_id`, answer, plan, status, selected documents, planner route, executed node names, Qdrant candidates, reranked chunks, and available retrieval/model metadata. Candidate chunk metadata is limited to fields stored in Qdrant (`point_id`, `source`, `source_type`, `document_id`, and `chunk_index`) plus the Qdrant score; page numbers are not available from the current ingestion payload. Retrieval metadata identifies the dense Qdrant then FlashRank path and reports the actual candidate and retained counts. Provider token usage/model are included only when the response object supplies them. The request model defaults `thread_id` to `default_user`, so callers can omit it; same-ID calls share memory until the server process restarts. `GET /graph` renders the graph topology as a PNG. The API request path does not use Langfuse callbacks. Qdrant failures now propagate to the API error response instead of appearing as an empty successful search.
+
+The static frontend uses the API base URL in `frontend/js/config.js` (default `http://127.0.0.1:8000`) and keeps a generated thread ID in `sessionStorage`, so turns in the same browser tab share graph memory. FastAPI CORS allows `localhost:5500` and `127.0.0.1:5500`. Serve `frontend/` on port 5500 and start FastAPI on port 8000. Markdown output is sanitized with DOMPurify; rendering, highlighting, and math scripts are loaded from jsDelivr, so those display features require CDN access. The frontend has no mock-answer fallback.
 
 `Commands.md` contains the current PowerShell invocation for a sample traced question. It does not currently document an ingestion command.
 
@@ -348,12 +362,15 @@ The processor creates a collection only when it does not exist, then walks immed
 | Relevance gate/abstention | NOT IMPLEMENTED | Rerank scores do not affect routing or response generation. |
 | Citation generation | NOT IMPLEMENTED | Source metadata is dropped before response generation; no citation prompt/formatter. |
 | LangGraph Q&A | VERIFIED | Graph and node routing are explicit. |
-| Persistent chat history | NOT IMPLEMENTED | `MemorySaver` is process memory, not persistent storage. |
+| In-process conversation history | VERIFIED | `MemorySaver` uses thread IDs and the message reducer appends turns; FastAPI defaults to `default_user`. Memory is lost when the process restarts. |
+| Persistent chat history | NOT IMPLEMENTED | No database-backed or external checkpointer is configured. |
+| Planner route validation | VERIFIED | JSON output is validated; malformed results take the undecided fallback. Correctness of the LLM's classification is not guaranteed. |
+| General safety guardrails | PARTIALLY IMPLEMENTED | Topic routing and fixed out-of-scope/fallback responses exist; injection, privacy, evidence sufficiency, and output checks do not. |
 | Answer cache | NOT IMPLEMENTED | No cache lookup/store found. |
 | LiteLLM/Groq routing | VERIFIED in configuration | Mapping and fallback are configured; current remote provider health not checked. |
 | Logfire setup | VERIFIED in source | Configured in ingestion and runner; current remote delivery/retention not freshly checked. |
 | Langfuse setup | VERIFIED in source | Runner initializes a client and callback and flushes; user-provided screenshot showed observations, but current service state was not checked during documentation. |
-| API server | NOT IMPLEMENTED | No FastAPI app or HTTP endpoint found. |
+| API and frontend integration | VERIFIED in source | `/query` returns graph execution and retrieval details; frontend calls it with a per-tab thread ID. Live service health and connected Qdrant/provider behavior were not verified by this documentation update. |
 | Automated tests | NOT FOUND | No test files found in inspected repository listing. |
 
 ### Important configuration mismatches
@@ -370,3 +387,4 @@ The processor creates a collection only when it does not exist, then walks immed
 | Date | Change |
 |---|---|
 | 2026-12-22 | Initial repository-based technical documentation. Runtime claims are qualified; secrets are omitted. |
+| 2026-12-23 | Updated API, planner routing and validation, graph branches, and in-process conversation memory to match the current source. |

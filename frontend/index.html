@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f4efe6" />
+    <title>ISRO RAG — Research Assistant</title>
+    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.13.0/styles/github-dark.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css" />
+    <script defer src="https://cdn.jsdelivr.net/npm/marked@18.4.4/lib/marked.umd.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/dompurify@3.5.2/dist/purify.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/highlight.js@11.13.0/highlight.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/contrib/auto-render.min.js"></script>
+    <script defer src="js/config.js"></script>
+    <script src="js/script.js" defer></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Application sidebar">
+        <a class="brand" href="#main" aria-label="ISRO RAG home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 40 40" fill="none">
+              <circle cx="20" cy="20" r="13" stroke="currentColor" stroke-width="1.5" />
+              <ellipse cx="20" cy="20" rx="18" ry="7" stroke="currentColor" stroke-width="1.5" transform="rotate(-32 20 20)" />
+              <circle cx="31.5" cy="9" r="2.5" fill="currentColor" />
+            </svg>
+          </span>
+          <span class="brand-copy">
+            <strong>ISRO RAG</strong>
+            <small>RESEARCH ASSISTANT</small>
+          </span>
+        </a>
+
+        <div class="sidebar-rule"></div>
+        <p class="sidebar-label">WORKSPACE</p>
+        <div class="workspace-card">
+          <span class="workspace-icon" aria-hidden="true">⌂</span>
+          <span><strong>Knowledge desk</strong><small>Document Q&amp;A</small></span>
+          <span class="workspace-dot" aria-label="Demo interface"></span>
+        </div>
+
+        <div class="sidebar-note">
+          <span class="note-index">01</span>
+          <p>Ask a question about space policy, missions, or procurement.</p>
+        </div>
+
+        <div class="sidebar-bottom">
+          <span class="demo-mark" aria-hidden="true"></span>
+          <span><strong>RAG interface</strong><small>Live API requests</small></span>
+        </div>
+      </aside>
+
+      <main class="main-panel" id="main">
+        <header class="topbar">
+          <div class="breadcrumb"><span>WORKSPACE</span><span class="breadcrumb-slash">/</span><strong>Ask the archive</strong></div>
+          <div class="topbar-right">
+            <span class="preview-badge"><span></span> RAG API</span>
+            <span class="topbar-divider" aria-hidden="true"></span>
+            <span class="avatar" aria-label="Guest user">G</span>
+          </div>
+        </header>
+
+        <section class="chat-layout" aria-label="Question and answer workspace">
+          <div class="chat-heading">
+            <div>
+              <p class="eyebrow">DOCUMENT INTELLIGENCE <span>·</span> 01</p>
+              <h1>Your research desk<span>.</span></h1>
+              <p class="heading-copy">Ask a question. Start with the source material.</p>
+            </div>
+            <div class="collection-pill"><span class="collection-icon" aria-hidden="true">✳</span> ISRO KNOWLEDGE COLLECTION</div>
+          </div>
+
+          <section class="conversation" aria-label="Conversation">
+            <div class="empty-state" id="emptyState">
+              <div class="empty-orbit" aria-hidden="true">
+                <span class="orbit-core"></span>
+                <span class="orbit-ring orbit-ring-one"></span>
+                <span class="orbit-ring orbit-ring-two"></span>
+              </div>
+              <p class="empty-kicker">A CLEARER VIEW OF THE ARCHIVE</p>
+              <h2>What would you like to know?</h2>
+              <p class="empty-copy">Ask about India’s space programme, policy, or public procurement documents.</p>
+              <div class="suggestions" aria-label="Suggested questions">
+                <button class="suggestion" type="button" data-question="What are the roles of ISRO and IN-SPACe under Indian Space Policy 2023?">
+                  <span>POLICY</span><span>What are the roles of ISRO and IN-SPACe?</span><span class="suggestion-arrow" aria-hidden="true">↗</span>
+                </button>
+                <button class="suggestion" type="button" data-question="Summarize the Chandrayaan-3 mission objectives and outcome.">
+                  <span>MISSIONS</span><span>Summarize Chandrayaan-3’s objectives</span><span class="suggestion-arrow" aria-hidden="true">↗</span>
+                </button>
+                <button class="suggestion" type="button" data-question="What does GFR 2017 Rule 149 say about procurement through GeM?">
+                  <span>PROCUREMENT</span><span>What does GFR Rule 149 say about GeM?</span><span class="suggestion-arrow" aria-hidden="true">↗</span>
+                </button>
+              </div>
+            </div>
+            <ol class="message-list" id="messageList" aria-live="polite" aria-relevant="additions text"></ol>
+          </section>
+
+          <div class="composer-wrap">
+            <form class="composer" id="questionForm">
+              <label class="visually-hidden" for="questionInput">Your question</label>
+              <textarea id="questionInput" name="question" rows="1" maxlength="2000" placeholder="Ask a question about the collection…" autocomplete="off" required></textarea>
+              <div class="composer-footer">
+                <span class="input-hint"><kbd>↵</kbd> to send <span>·</span> <kbd>shift</kbd> + <kbd>↵</kbd> for a new line</span>
+                <div class="composer-actions">
+                  <span class="char-count" id="charCount">0 / 2000</span>
+                  <button class="send-button" id="sendButton" type="submit" aria-label="Send question" disabled>
+                    <span>Send</span>
+                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 10h12M10 4.5l5.5 5.5-5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                  </button>
+                </div>
+              </div>
+            </form>
+            <p class="disclaimer">Responses and sources come from the RAG API. Execution details appear under each answer.</p>
+          </div>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

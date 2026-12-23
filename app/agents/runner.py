@@ -28,6 +28,8 @@ def run_question(question: str, thread_id: str = "local-rag-test"):
                 "current_query": "",
                 "documents": [],
                 "retrieval_candidates": [],
+                "selected_chunks": [],
+                "generation_metadata": {},
                 "plan": [],
                 "status": "",
                 "final_answer": "",

@@ -1,3 +1,5 @@
+from time import perf_counter
+
 import logfire
 from app.agents.state import AgentState
 from app.gateway import get_langchain_llm
@@ -23,6 +25,7 @@ def generate_node(state: AgentState, config: RunnableConfig):
             "final_answer": content,
             "status": "Request declined as out of scope.",
             "plan": state["plan"],
+            "generation_metadata": {},
             "messages": [{"role": "assistant", "content": content}],
         }
 
@@ -32,6 +35,7 @@ def generate_node(state: AgentState, config: RunnableConfig):
             "final_answer": content,
             "status": "Planner result was invalid; retrieval skipped.",
             "plan": state["plan"],
+            "generation_metadata": {},
             "messages": [{"role": "assistant", "content": content}],
         }
 
@@ -82,13 +86,22 @@ def generate_node(state: AgentState, config: RunnableConfig):
 
     with logfire.span("✍️ LLM Synthesis"):
         try:
-            content = llm.invoke(prompt, temperature=0.1, config=config).content
+            started = perf_counter()
+            response = llm.invoke(prompt, temperature=0.1, config=config)
+            generation_metadata = {"duration_ms": round((perf_counter() - started) * 1000, 1)}
+            if response.usage_metadata:
+                generation_metadata["token_usage"] = response.usage_metadata
+            provider_model = (response.response_metadata or {}).get("model_name")
+            if provider_model:
+                generation_metadata["provider_model"] = provider_model
+            content = response.content
             logfire.info("Response synthesised via LiteLLM.")
 
             return {
                 "final_answer": content,
                 "status": "Response generated.",
                 "plan": state["plan"],
+                "generation_metadata": generation_metadata,
                 "messages": [{"role": "assistant", "content": content}],
             }
 

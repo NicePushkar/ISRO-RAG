@@ -7,20 +7,25 @@ logfire.configure(token=os.getenv("LOGFIRE_TOKEN"))
 
 # Now safe to import app modules - logfire is already active
 from fastapi import FastAPI, Response
+from fastapi.middleware.cors import CORSMiddleware
 from app.agents.graph import rag_agent
-from app.guardrails import initialize_rails, guard
+from app.config import settings
+from app.services.embeddings import EMBEDDING_MODEL_ID
 
 from pydantic import BaseModel
 from typing import Optional
 
 
 # Initialize FastAPI
-app = FastAPI(title="Enterprise Agentic RAG API")
+app = FastAPI(title="Enterprise Agentic RAG API for ISRO")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5500", "http://127.0.0.1:5500"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type"],
+)
 
-
-@app.on_event("startup")
-def startup_event():
-    initialize_rails()
 
 class QueryRequest(BaseModel):
     q: str
@@ -57,36 +62,56 @@ def query(request: QueryRequest):
         "route": "",
         "current_query": q,
         "documents": [],
+        "retrieval_candidates": [],
+        "selected_chunks": [],
+        "generation_metadata": {},
         "plan": ["Start"],
-        "status": "Initializing Graph..."
+        "status": "Initializing Graph...",
+        "final_answer": "",
     }
     
     # Configuration for Memory (Thread ID)
     config = {"configurable": {"thread_id": thread_id}}
     
+    execution_nodes = []
+    route = "undecided"
     try:
-        # Gate 1: NeMo Guardrails — blocks off-topic, jailbreaks, and handles dialog
-        rail_fired, rail_response = guard(q)
-        if rail_fired:
-            logfire.info(f"🛡️ Request blocked by guardrails | thread={thread_id}")
-            return {
-                "question": q,
-                "answer": rail_response,
-                "thought_process": ["Intent: Guardrails Fired", "Retrieval: Skipped"],
-                "status": "Blocked by guardrails.",
-                "sources": []
-            }
+        for update in rag_agent.stream(initial_state, config=config, stream_mode="updates"):
+            for node_name, node_update in update.items():
+                execution_nodes.append(node_name)
+                if node_name == "planner":
+                    route = node_update.get("route", route)
 
-        # Gate 2: LangGraph RAG pipeline
-        # Run the graph synchronously to preserve Logfire context variables
-        final_output = rag_agent.invoke(initial_state, config=config)
+        final_output = rag_agent.get_state(config).values
+        route = final_output.get("route", route)
+        retrieval_candidates = final_output.get("retrieval_candidates", [])
+        selected_chunks = final_output.get("selected_chunks", [])
+        retrieval_metadata = None
+        if route == "retrieval":
+            retrieval_metadata = {
+                "query": final_output.get("current_query", ""),
+                "strategy": "Dense Qdrant search followed by FlashRank reranking",
+                "candidate_count": len(retrieval_candidates),
+                "selected_count": len(selected_chunks),
+            }
         
         return {
             "question": q,
+            "thread_id": thread_id,
             "answer": final_output.get("final_answer"),
             "thought_process": final_output.get("plan"),
             "status": final_output.get("status"),
-            "sources": final_output.get("documents", [])
+            "sources": final_output.get("documents", []),
+            "execution_route": route,
+            "execution_nodes": execution_nodes,
+            "retrieval_metadata": retrieval_metadata,
+            "retrieved_chunks": retrieval_candidates,
+            "selected_chunks": selected_chunks,
+            "model_metadata": {
+                "llm_alias": settings.LITELLM_MODEL,
+                "embedding_model": EMBEDDING_MODEL_ID if route == "retrieval" else None,
+                **(final_output.get("generation_metadata") or {}),
+            },
         }
     except Exception as e:
         logfire.error(f"❌ Backend Execution Failed: {e}")
@@ -95,5 +120,13 @@ def query(request: QueryRequest):
             "answer": "I apologize, but I encountered an internal error while processing your request. Please try again later.",
             "thought_process": ["Error encountered during execution."],
             "status": "error",
-            "sources": []
+            "sources": [],
+            "thread_id": thread_id,
+            "execution_route": route,
+            "execution_nodes": execution_nodes,
+            "retrieval_metadata": None,
+            "retrieved_chunks": [],
+            "selected_chunks": [],
+            "model_metadata": {"llm_alias": settings.LITELLM_MODEL},
+            "error": "The RAG request failed. Check the backend logs and try again.",
         }
