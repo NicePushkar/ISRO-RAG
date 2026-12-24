@@ -6,6 +6,7 @@ load_dotenv()
 
 
 class Settings:
+    LOGFIRE_TOKEN = os.getenv("LOGFIRE_TOKEN")
     # --- GEMINI EMBEDDINGS ---
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 

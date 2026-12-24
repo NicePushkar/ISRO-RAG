@@ -13,6 +13,7 @@ from app.ingestion.loaders.text import parse_text
 from app.ingestion.chunking.chonkie_chunking import chunk_text
 
 logfire.configure(
+    token=settings.LOGFIRE_TOKEN,
     service_name="enterprise-ingestion-service",
     send_to_logfire=True,
 )

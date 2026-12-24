@@ -36,8 +36,8 @@ There is no README or formal project objective in the repository. From the imple
 - Qdrant collection creation/upsert and dense vector search.
 - FlashRank reranking.
 - A LangGraph planner → optional retriever → responder graph.
-- A FastAPI application exposing `/`, `/graph`, and `/query`.
-- A static HTML/CSS/JavaScript Q&A frontend in `frontend/`, configured to call the FastAPI `/query` endpoint.
+- A FastAPI application exposing `/`, `/graph`, `/query`, and `/query/stream`.
+- A static HTML/CSS/JavaScript Q&A frontend in `frontend/`, configured to stream from the FastAPI `/query/stream` endpoint.
 - A LangChain `ChatOpenAI` client pointed at a local LiteLLM OpenAI-compatible endpoint. LiteLLM is configured to call Groq model endpoints.
 - Logfire calls in ingestion and agent/retrieval code, plus a Langfuse callback in the CLI runner.
 
@@ -56,7 +56,7 @@ The application is not entirely local: the LiteLLM config routes generation to G
 | `app/agents/graph.py` | LangGraph state graph, four-way planner routing, in-memory checkpointer; its topology backs `/graph`. |
 | `app/agents/runner.py` | `run_question()` command-line-oriented graph invocation with Langfuse and Logfire setup. |
 | `app/main.py` | FastAPI app; `/query` invokes the graph and `/graph` renders its topology. |
-| `frontend/` | Static Q&A interface; `js/config.js` sets the API base URL and `js/script.js` calls `/query`, renders answers, and displays returned execution and retrieval details. |
+| `frontend/` | Static Q&A interface; `js/config.js` sets the API base URL and `js/script.js` streams `/query/stream`, renders answers, and displays returned execution and retrieval details. |
 | `app/gateway/client.py` | LangChain OpenAI-compatible client for LiteLLM. |
 | `infra/docker-compose.yml` | LiteLLM service definition. |
 | `infra/litellm/config.yaml` | LiteLLM model aliases, Groq routes, retry and fallback settings. |
@@ -340,9 +340,9 @@ The processor creates a collection only when it does not exist, then walks immed
 
 `run_question(question, thread_id="local-rag-test")` checks Langfuse key presence, initializes Langfuse, and invokes `rag_agent` with an initial state and callback config. The planner returns one of three validated routes plus a search query for retrieval. Conversational, out-of-scope, and invalid-result routes skip Qdrant; retrieval embeds the rewritten query, searches 15 Qdrant points, reranks candidate text, and keeps up to five. The responder generates a model answer for conversational or retrieval requests and returns fixed messages for out-of-scope or invalid planner results. The runner flushes Langfuse before returning the graph state.
 
-`POST /query` in `app/main.py` streams graph node updates and returns the question, active `thread_id`, answer, plan, status, selected documents, planner route, executed node names, Qdrant candidates, reranked chunks, and available retrieval/model metadata. Candidate chunk metadata is limited to fields stored in Qdrant (`point_id`, `source`, `source_type`, `document_id`, and `chunk_index`) plus the Qdrant score; page numbers are not available from the current ingestion payload. Retrieval metadata identifies the dense Qdrant then FlashRank path and reports the actual candidate and retained counts. Provider token usage/model are included only when the response object supplies them. The request model defaults `thread_id` to `default_user`, so callers can omit it; same-ID calls share memory until the server process restarts. `GET /graph` renders the graph topology as a PNG. The API request path does not use Langfuse callbacks. Qdrant failures now propagate to the API error response instead of appearing as an empty successful search.
+`POST /query` runs the graph and returns JSON with the question, active `thread_id`, answer, plan, status, selected documents, planner route, executed node names, Qdrant candidates, reranked chunks, and available retrieval/model metadata. `POST /query/stream` uses the same graph and returns Server-Sent Events: route and node events, actual `ChatOpenAI.stream()` answer chunks surfaced by LangGraph's `messages` stream mode, the retriever's actual candidate/selected chunks, and a final completion event with the normal response metadata. On generation errors it sends an SSE error event; the client can retain partial text and offer retry. Candidate chunk metadata is limited to fields stored in Qdrant (`point_id`, `source`, `source_type`, `document_id`, and `chunk_index`) plus the Qdrant score; page numbers are not available from the current ingestion payload. Retrieval metadata identifies the dense Qdrant then FlashRank path and reports actual candidate and retained counts. Provider token usage/model are included only when the response object supplies them. The request model defaults `thread_id` to `default_user`, so callers can omit it; same-ID calls share memory until the server process restarts. `GET /graph` renders the graph topology as a PNG. The API request path does not use Langfuse callbacks. Qdrant failures propagate to the API error response instead of appearing as an empty successful search.
 
-The static frontend uses the API base URL in `frontend/js/config.js` (default `http://127.0.0.1:8000`) and keeps a generated thread ID in `sessionStorage`, so turns in the same browser tab share graph memory. FastAPI CORS allows `localhost:5500` and `127.0.0.1:5500`. Serve `frontend/` on port 5500 and start FastAPI on port 8000. Markdown output is sanitized with DOMPurify; rendering, highlighting, and math scripts are loaded from jsDelivr, so those display features require CDN access. The frontend has no mock-answer fallback.
+The static frontend uses the API base URL in `frontend/js/config.js` (default `http://127.0.0.1:8000`) and keeps a generated thread ID in `sessionStorage`, so turns in the same browser tab share graph memory. It reads `/query/stream` with Fetch and a `ReadableStream` reader, appends answer chunks as they arrive, then performs a final complete Markdown render. FastAPI CORS allows `localhost:5500` and `127.0.0.1:5500`. Serve `frontend/` on port 5500 and start FastAPI on port 8000. Markdown output is sanitized with DOMPurify; rendering, highlighting, and math scripts are loaded from jsDelivr, so those display features require CDN access. The frontend has no mock-answer fallback.
 
 `Commands.md` contains the current PowerShell invocation for a sample traced question. It does not currently document an ingestion command.
 
@@ -370,7 +370,7 @@ The static frontend uses the API base URL in `frontend/js/config.js` (default `h
 | LiteLLM/Groq routing | VERIFIED in configuration | Mapping and fallback are configured; current remote provider health not checked. |
 | Logfire setup | VERIFIED in source | Configured in ingestion and runner; current remote delivery/retention not freshly checked. |
 | Langfuse setup | VERIFIED in source | Runner initializes a client and callback and flushes; user-provided screenshot showed observations, but current service state was not checked during documentation. |
-| API and frontend integration | VERIFIED in source | `/query` returns graph execution and retrieval details; frontend calls it with a per-tab thread ID. Live service health and connected Qdrant/provider behavior were not verified by this documentation update. |
+| API and frontend integration | VERIFIED in source | `/query` returns JSON metadata; `/query/stream` streams graph/LLM events; frontend consumes the stream with a per-tab thread ID. Live connected Qdrant/provider behavior was not verified by this documentation update. |
 | Automated tests | NOT FOUND | No test files found in inspected repository listing. |
 
 ### Important configuration mismatches

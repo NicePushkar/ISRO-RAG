@@ -10,4 +10,5 @@ def get_langchain_llm() -> ChatOpenAI:
         base_url=settings.LITELLM_BASE_URL,
         model=settings.LITELLM_MODEL,
         temperature=0,
+        stream_usage=True,
     )

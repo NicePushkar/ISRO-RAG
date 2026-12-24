@@ -46,7 +46,7 @@ function createMessage(role) {
   const meta = document.createElement("div");
   meta.className = "message-meta";
   const speaker = document.createElement("strong");
-  speaker.textContent = role === "assistant" ? "Research assistant" : "You";
+  speaker.textContent = role === "assistant" ? "Assistant" : "You";
   const time = document.createElement("time");
   time.dateTime = new Date().toISOString();
   time.textContent = formatTime();
@@ -66,18 +66,23 @@ function addUserMessage(text) {
   content.append(paragraph);
 }
 
-function showLoading() {
+function createStreamingAnswer() {
   const { item, content } = createMessage("assistant");
+  const heading = document.createElement("h2");
+  heading.className = "answer-heading";
+  heading.textContent = "Answer";
+  const answer = document.createElement("div");
+  answer.className = "answer-markdown answer-streaming";
+  answer.setAttribute("aria-live", "polite");
   const label = document.createElement("p");
   label.className = "processing-label";
   label.textContent = "Working through the collection…";
   const typing = document.createElement("span");
-  typing.className = "typing-indicator";
-  typing.setAttribute("role", "status");
-  typing.setAttribute("aria-label", "Waiting for the RAG response");
-  typing.innerHTML = "<span></span><span></span><span></span>";
-  content.append(label, typing);
-  return item;
+  typing.className = "streaming-dot";
+  typing.setAttribute("aria-hidden", "true");
+  answer.append(typing);
+  content.append(heading, answer, label);
+  return { item, content, answer, label, typing };
 }
 
 function renderMarkdown(markdown, target) {
@@ -270,20 +275,7 @@ function renderExecutionDetails(response, parent) {
   parent.append(root);
 }
 
-function addAnswerMessage(response) {
-  const { content } = createMessage("assistant");
-  const answerHeading = document.createElement("h2");
-  answerHeading.className = "answer-heading";
-  answerHeading.textContent = "Final answer";
-  const answer = document.createElement("div");
-  answer.className = "answer-markdown";
-  renderMarkdown(response.answer, answer);
-  content.append(answerHeading, answer);
-  renderExecutionDetails(response, content);
-}
-
-function addErrorMessage(message, question) {
-  const { content } = createMessage("assistant");
+function addErrorMessage(content, message, question) {
   const panel = document.createElement("div");
   panel.className = "request-error";
   const heading = document.createElement("strong");
@@ -299,14 +291,14 @@ function addErrorMessage(message, question) {
   content.append(panel);
 }
 
-async function requestAnswer(question) {
+async function streamAnswer(question, onEvent) {
   if (!apiBaseUrl) throw new Error("The API URL is not configured in frontend/js/config.js.");
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => controller.abort(), 180000);
   try {
     let response;
     try {
-      response = await fetch(`${apiBaseUrl}/query`, {
+      response = await fetch(`${apiBaseUrl}/query/stream`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ q: question, thread_id: threadId }),
@@ -317,23 +309,52 @@ async function requestAnswer(question) {
       throw new Error(`Could not reach the RAG API at ${apiBaseUrl}. Start FastAPI and try again.`);
     }
 
-    let payload;
-    try {
-      payload = await response.json();
-    } catch {
-      throw new Error(`The backend returned an invalid response (HTTP ${response.status}).`);
-    }
     if (!response.ok) {
-      const detail = typeof payload.detail === "string" ? payload.detail : `The backend returned HTTP ${response.status}.`;
+      let detail = `The backend returned HTTP ${response.status}.`;
+      try {
+        const payload = await response.json();
+        if (typeof payload.detail === "string") detail = payload.detail;
+      } catch { /* Keep the HTTP status message for non-JSON errors. */ }
       throw new Error(detail);
     }
-    if (payload.status === "error") {
-      throw new Error(payload.error || "The RAG request failed. Check the backend and try again.");
+    if (!response.body) throw new Error("The backend did not provide a readable response stream.");
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let completed = false;
+
+    function parseFrame(frame) {
+      let event = "message";
+      const data = [];
+      for (const line of frame.split(/\r\n|\r|\n/)) {
+        if (line.startsWith("event:")) event = line.slice(6).trim();
+        else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
+      }
+      if (!data.length) return;
+      let value;
+      try { value = JSON.parse(data.join("\n")); }
+      catch { throw new Error("The backend sent an invalid stream event."); }
+      if (event === "error") throw new Error(value.message || "The answer stream failed.");
+      if (event === "complete") completed = true;
+      onEvent(event, value);
     }
-    if (typeof payload.answer !== "string" || !payload.answer.trim()) {
-      throw new Error("The backend did not return a final answer.");
+
+    while (true) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done });
+      let boundary;
+      const eventBoundary = /\r\n\r\n|\n\n|\r\r/;
+      while ((boundary = eventBoundary.exec(buffer))) {
+        parseFrame(buffer.slice(0, boundary.index));
+        buffer = buffer.slice(boundary.index + boundary[0].length);
+      }
+      if (done) {
+        if (buffer.trim()) parseFrame(buffer);
+        break;
+      }
     }
-    return payload;
+    if (!completed) throw new Error("The answer stream ended before completion. Please retry.");
   } finally {
     window.clearTimeout(timeoutId);
   }
@@ -348,15 +369,56 @@ async function submitQuestion(question, addUser = true) {
   input.value = "";
   input.disabled = true;
   updateComposer();
-  const loadingMessage = showLoading();
+  const streamingMessage = createStreamingAnswer();
+  let response = null;
+  let pendingText = "";
+  let drainPromise = null;
+  const drainStreamText = async () => {
+    while (pendingText) {
+      streamingMessage.answer.append(document.createTextNode(pendingText.slice(0, 5)));
+      pendingText = pendingText.slice(5);
+      streamingMessage.answer.scrollIntoView({ block: "nearest" });
+      await new Promise((resolve) => window.setTimeout(resolve, 16));
+    }
+    drainPromise = null;
+  };
 
   try {
-    const response = await requestAnswer(cleanQuestion);
-    loadingMessage.remove();
-    addAnswerMessage(response);
+    await streamAnswer(cleanQuestion, (event, value) => {
+      if (event === "answer_chunk") {
+        streamingMessage.label.textContent = "Writing the response…";
+        pendingText += value.text;
+        if (!drainPromise) drainPromise = drainStreamText();
+      } else if (event === "route") {
+        response = { ...(response || {}), execution_route: value.route };
+      } else if (event === "execution") {
+        response = { ...(response || {}), execution_nodes: [...(response?.execution_nodes || []), value.node] };
+      } else if (event === "retrieval") {
+        response = {
+          ...(response || {}),
+          retrieval_metadata: {
+            query: value.query,
+            strategy: value.strategy,
+            candidate_count: value.candidate_count,
+            selected_count: value.selected_count,
+          },
+          retrieved_chunks: value.retrieved_chunks,
+          selected_chunks: value.selected_chunks,
+        };
+      } else if (event === "complete") {
+        response = { ...(response || {}), ...value };
+      }
+    });
+    if (drainPromise) await drainPromise;
+    streamingMessage.typing.remove();
+    streamingMessage.label.remove();
+    renderMarkdown(response.answer || streamingMessage.answer.textContent, streamingMessage.answer);
+    renderExecutionDetails(response, streamingMessage.content);
   } catch (error) {
-    loadingMessage.remove();
-    addErrorMessage(error.message || "The request failed. Please try again.", cleanQuestion);
+    if (drainPromise) await drainPromise;
+    streamingMessage.typing.remove();
+    streamingMessage.label.remove();
+    addErrorMessage(streamingMessage.content, error.message || "The request failed. Please try again.", cleanQuestion);
   } finally {
     input.disabled = false;
     updateComposer();

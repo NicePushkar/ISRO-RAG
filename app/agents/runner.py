@@ -1,11 +1,11 @@
 import logfire
-from langfuse import Langfuse, get_client
-from langfuse.langchain import CallbackHandler
 
 from app.config import settings
 from app.agents.graph import rag_agent
+from app.observability import flush_langfuse, langfuse_handler
 
 logfire.configure(
+    token=settings.LOGFIRE_TOKEN,
     service_name="enterprise-rag-agent",
     send_to_logfire=True,
 )
@@ -15,11 +15,6 @@ def run_question(question: str, thread_id: str = "local-rag-test"):
     if not settings.LANGFUSE_PUBLIC_KEY or not settings.LANGFUSE_SECRET_KEY:
         raise RuntimeError("Set the full Langfuse project keys in .env before running.")
 
-    Langfuse(
-        public_key=settings.LANGFUSE_PUBLIC_KEY,
-        secret_key=settings.LANGFUSE_SECRET_KEY,
-        base_url=settings.LANGFUSE_BASE_URL,
-    )
     try:
         return rag_agent.invoke(
             {
@@ -36,10 +31,13 @@ def run_question(question: str, thread_id: str = "local-rag-test"):
             },
             config={
                 "configurable": {"thread_id": thread_id},
-                "callbacks": [CallbackHandler()],
-                "metadata": {"langfuse_session_id": thread_id},
+                "callbacks": [langfuse_handler()],
+                "metadata": {
+                    "langfuse_session_id": thread_id,
+                    "ls_model_name": settings.LITELLM_MODEL,
+                },
                 "run_name": "isro-rag-question",
             },
         )
     finally:
-        get_client().flush()
+        flush_langfuse()

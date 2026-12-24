@@ -87,14 +87,25 @@ def generate_node(state: AgentState, config: RunnableConfig):
     with logfire.span("✍️ LLM Synthesis"):
         try:
             started = perf_counter()
-            response = llm.invoke(prompt, temperature=0.1, config=config)
+            response = None
+            content_parts = []
+            for chunk in llm.stream(prompt, temperature=0.1, config=config):
+                response = chunk
+                if isinstance(chunk.content, str):
+                    content_parts.append(chunk.content)
+                elif isinstance(chunk.content, list):
+                    content_parts.extend(
+                        part["text"]
+                        for part in chunk.content
+                        if isinstance(part, dict) and isinstance(part.get("text"), str)
+                    )
             generation_metadata = {"duration_ms": round((perf_counter() - started) * 1000, 1)}
-            if response.usage_metadata:
+            if response and response.usage_metadata:
                 generation_metadata["token_usage"] = response.usage_metadata
-            provider_model = (response.response_metadata or {}).get("model_name")
+            provider_model = (response.response_metadata or {}).get("model_name") if response else None
             if provider_model:
                 generation_metadata["provider_model"] = provider_model
-            content = response.content
+            content = "".join(content_parts)
             logfire.info("Response synthesised via LiteLLM.")
 
             return {

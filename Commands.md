@@ -34,6 +34,8 @@ docker compose --env-file .env -f infra/docker-compose.yml ps
 
 Qdrant is configured through `QDRANT_URL` and `QDRANT_API_KEY` in `.env`. Open Langfuse at <http://localhost:3000> and LiteLLM at <http://localhost:4000>.
 
+Set `LOGFIRE_TOKEN` in `.env` to send application logs to Logfire. Set `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` to record API and CLI graph/model traces in the configured Langfuse project; both `/query` and `/query/stream` flush their traces when each request ends.
+
 ## Run the RAG API and frontend
 
 Run these steps in order from `D:\Pushkar\ISRO_RAG`. Keep both PowerShell terminals open while using the UI.
