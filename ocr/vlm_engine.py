@@ -17,10 +17,10 @@ Do not summarize, explain, or add information. Mark unreadable content as
 [Illegible]. Return only the Markdown document content."""
 
 
-def extract_markdown(image_path: Path) -> str:
+def extract_markdown(image_path: Path, model: str = MODEL) -> str:
     """Send an image directly to the local Ollama vision model."""
     payload = {
-        "model": MODEL,
+        "model": model,
         "prompt": PROMPT,
         "images": [base64.b64encode(image_path.read_bytes()).decode("ascii")],
         "stream": False,
